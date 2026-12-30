@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090711"><title>MUSE AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090711;color:#fff;font-family:Inter,Arial,sans-serif}
+.app{width:min(100%,520px);height:100dvh;min-height:650px;margin:auto;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#3c2058 0,#171126 45%,#090711 85%)}
+header{height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:#09071188;position:relative;z-index:2}
+.brand{font-size:23px;font-weight:900;letter-spacing:1px}.brand b{color:#bd54ff}.sub{font-size:11px;color:#c8bfd4;margin-top:2px}
+.prefs{display:flex;gap:7px}.prefs button,.action{border:1px solid #ffffff38;background:#20182b;color:#fff;border-radius:20px;padding:9px 12px}
+.stage{position:absolute;inset:68px 0 0;display:flex;align-items:center;justify-content:center}
+.avatar{width:min(84vw,390px);height:min(60vh,520px);border-radius:48% 48% 25px 25px;overflow:hidden;position:relative;box-shadow:0 0 55px #a83dff44;border:1px solid #ffffff30;background:#21172d}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:center 25%;filter:saturate(.92)}
+.avatar:after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,#100b1be8)}
+.avatar.talking img{animation:breath .7s infinite alternate}
+@keyframes breath{from{transform:scale(1)}to{transform:scale(1.012)}}
+.status{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#130f1dcc;border:1px solid #ffffff25;border-radius:30px;padding:9px 15px;font-size:12px;white-space:nowrap;z-index:1}
+.status i{display:inline-block;width:8px;height:8px;background:#aaa;border-radius:50%;margin-right:7px}.status.live i{background:#2be58b;box-shadow:0 0 10px #2be58b}
+.caption{position:absolute;bottom:185px;left:18px;right:18px;text-align:center;text-shadow:0 2px 8px #000;font-size:14px;color:#f3eafa;z-index:2}
+.controls{position:absolute;bottom:25px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:24px;z-index:3}
+.ctrl{width:62px;height:62px;border-radius:50%;border:1px solid #ffffff45;background:#211a2b;color:white;font-size:23px}
+.ctrl.primary{width:76px;height:76px;background:linear-gradient(135deg,#b832f4,#6e27cb);border:2px solid #e0a7ff;box-shadow:0 0 28px #9e37ff66}
+.ctrl.end{background:#df1745;border-color:#ff8ca8}
+.label{font-size:11px;text-align:center;margin-top:7px;color:#e7ddeb}
+.msg{position:absolute;bottom:132px;left:18px;right:18px;text-align:center;color:#e9dff0;font-size:13px;min-height:18px;z-index:3;text-shadow:0 2px 8px #000}
+#transcript{max-height:60px;overflow:auto}
+.foot{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:10px;color:#9d91a9}
+@media(min-width:521px){.app{height:900px;margin:20px auto;border-radius:28px;box-shadow:0 25px 90px #000}}
+</style></head>
+<body><main class="app">
+<header><div><div class="brand"><b>M</b> MUSE AI</div><div class="sub">Sua companhia virtual</div></div><div class="prefs"><button id="female" class="action">♀ Feminina</button><button id="male" class="action">♂ Masculina</button></div></header>
+<section class="stage"><div class="status" id="status"><i></i><span>Desconectado</span></div><div class="avatar" id="avatar"><img src="/avatar.jpg" alt="Avatar humano virtual Muse"></div></section>
+<div class="caption">Converse naturalmente com a Muse</div>
+<div class="msg" id="transcript">Toque no botão roxo para iniciar uma conversa.</div>
+<div class="controls">
+<div><button class="ctrl" id="mute" title="Microfone">🎙</button><div class="label">Microfone</div></div>
+<div><button class="ctrl primary" id="start" title="Começar">☎</button><div class="label">Começar</div></div>
+<div><button class="ctrl end" id="stop" title="Encerrar" disabled>■</button><div class="label">Encerrar</div></div>
+</div><div class="foot">A IA é virtual. O uso de voz pode gerar custos de API.</div>
+</main>
+<script>
+let pc=null,dc=null,mic=null,remoteStream=null,voice='marin',muted=false,ctx=null,analyser=null,raf=null;
+const $=id=>document.getElementById(id),status=$('status'),transcript=$('transcript'),avatar=$('avatar');
+function setStatus(t,live=false){status.querySelector('span').textContent=t;status.classList.toggle('live',live)}
+$('female').onclick=()=>{voice='marin';$('female').style.borderColor='#c35cff';$('male').style.borderColor='#ffffff38'};
+$('male').onclick=()=>{voice='cedar';$('male').style.borderColor='#c35cff';$('female').style.borderColor='#ffffff38'};
+async function waitIce(peer){if(peer.iceGatheringState==='complete')return;await new Promise(resolve=>{const timer=setTimeout(resolve,5000);peer.addEventListener('icegatheringstatechange',()=>{if(peer.iceGatheringState==='complete'){clearTimeout(timer);resolve()}},{once:false})})}
+function animateAudio(stream){try{ctx=new AudioContext();const source=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=256;source.connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);const tick=()=>{analyser.getByteFrequencyData(data);const energy=data.reduce((a,b)=>a+b,0)/data.length;avatar.classList.toggle('talking',energy>8);raf=requestAnimationFrame(tick)};tick()}catch{}}
+$('start').onclick=async()=>{
+ $('start').disabled=true;setStatus('Conectando…');
+ try{
+  mic=await navigator.mediaDevices.getUserMedia({audio:true});
+  pc=new RTCPeerConnection();
+  pc.ontrack=e=>{remoteStream=e.streams[0]||new MediaStream([e.track]);const audio=new Audio();audio.srcObject=remoteStream;audio.autoplay=true;audio.play().catch(()=>{});animateAudio(remoteStream)};
+  dc=pc.createDataChannel('oai-events');
+  dc.onopen=()=>{setStatus('Conectado • pode falar',true);$('stop').disabled=false;transcript.textContent='Estou ouvindo você.'};
+  dc.onmessage=e=>{try{const v=JSON.parse(e.data);if(v.type==='response.output_audio_transcript.delta')transcript.textContent+=v.delta||'';if(v.type==='conversation.item.input_audio_transcription.completed')transcript.textContent='Você: '+(v.transcript||'');if(v.type==='response.output_audio_transcript.done')avatar.classList.remove('talking')}catch{}};
+  mic.getAudioTracks().forEach(t=>pc.addTrack(t,mic));
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
+  const res=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sdp:pc.localDescription.sdp,voice})});
+  const data=await res.json();if(!res.ok)throw new Error(data.error||'Falha ao criar sessão');
+  await pc.setRemoteDescription({type:'answer',sdp:data.sdp});
+  setStatus('Aguardando conexão…');
+ }catch(err){console.error(err);transcript.textContent='Erro: '+err.message;setStatus('Não conectado');cleanup();$('start').disabled=false}
+};
+function cleanup(){if(raf)cancelAnimationFrame(raf);if(ctx)ctx.close().catch(()=>{});avatar.classList.remove('talking');if(mic)mic.getTracks().forEach(t=>t.stop());if(dc)dc.close();if(pc)pc.close();pc=null;dc=null;mic=null;$('stop').disabled=true;$('start').disabled=false;setStatus('Desconectado')}
+$('stop').onclick=cleanup;
+$('mute').onclick=()=>{if(!mic)return;muted=!muted;mic.getAudioTracks().forEach(t=>t.enabled=!muted);$('mute').textContent=muted?'🔇':'🎙';};
+window.addEventListener('beforeunload',cleanup);
+</script></body></html>
